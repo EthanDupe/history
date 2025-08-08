@@ -1,0 +1,187 @@
+import React, { useRef, useState, Suspense, useMemo, useEffect } from 'react'
+import { Canvas, useFrame } from '@react-three/fiber'
+import { Html, OrbitControls, Float, Billboard } from '@react-three/drei'
+import { motion, AnimatePresence } from 'framer-motion'
+
+export default function FrenchRevolutionApp() {
+  const [selected, setSelected] = useState(null)
+  const [narrationOn, setNarrationOn] = useState(false)
+
+  const events = useMemo(
+    () => [
+      {
+        id: 'estates',
+        title: 'Estates General (1789)',
+        pos: [-3, 1.2, 0],
+        short: 'Economic crisis forces Louis XVI to call the Estates-General.',
+        long: 'In May 1789 the Estates-General met at Versailles.'
+      },
+      {
+        id: 'bastille',
+        title: 'Storming of the Bastille (14 Jul 1789)',
+        pos: [0, 0.8, -1.5],
+        short: 'Parisians storm the Bastille — symbol of royal authority.',
+        long: 'On 14 July 1789 a crowd attacked the Bastille.'
+      },
+      {
+        id: 'declaration',
+        title: 'Declaration of the Rights (Aug 1789)',
+        pos: [3, 1.4, 0.5],
+        short: 'The National Assembly proclaims rights and reforms.',
+        long: 'The Declaration of the Rights of Man and of the Citizen was adopted.'
+      }
+    ],
+    []
+  )
+
+  useEffect(() => {
+    if (!narrationOn) return
+    let cancelled = false
+    const timeouts = []
+    events.forEach((ev, i) => {
+      const t = setTimeout(() => {
+        if (cancelled) return
+        setSelected(ev)
+      }, i * 3500)
+      timeouts.push(t)
+    })
+    const endTimeout = setTimeout(() => {
+      if (!cancelled) setNarrationOn(false)
+    }, events.length * 3500)
+    timeouts.push(endTimeout)
+    return () => {
+      cancelled = true
+      timeouts.forEach(t => clearTimeout(t))
+    }
+  }, [narrationOn, events])
+
+  return (
+    <div className="min-h-screen flex flex-col md:flex-row">
+      <aside className="md:w-1/3 p-4 bg-gradient-to-b from-gray-100 to-white">
+        <h1 className="text-2xl font-semibold">The French Revolution — Interactive 3D</h1>
+        <p className="mt-2 text-sm text-gray-700">Explore key events in 3D. Click hotspots to open details, use timeline to jump.</p>
+
+        <div className="mt-4 space-y-3">
+          {events.map(e => (
+            <button key={e.id} onClick={() => setSelected(e)} className="w-full text-left p-3 bg-white rounded shadow hover:shadow-md">
+              <div className="font-medium">{e.title}</div>
+              <div className="text-xs text-gray-500">{e.short}</div>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-6 flex items-center gap-3">
+          <button onClick={() => setNarrationOn(s => !s)} className="px-3 py-2 rounded bg-blue-600 text-white">{narrationOn ? 'Pause Narration' : 'Play Narration'}</button>
+          <button onClick={() => { setSelected(null); setNarrationOn(false) }} className="px-3 py-2 rounded border">Reset</button>
+        </div>
+
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-6">
+          <h2 className="text-lg font-medium">About</h2>
+          <p className="text-sm text-gray-600 mt-2">This demo visualizes major moments (Estates, Bastille, Declaration). Replace placeholders with models and media for richer visuals.</p>
+        </motion.div>
+
+        <AnimatePresence>
+          {selected && (
+            <motion.div initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 20, opacity: 0 }} className="mt-6 bg-white rounded p-4 shadow-lg">
+              <h3 className="font-semibold">{selected.title}</h3>
+              <p className="text-sm text-gray-700 mt-2">{selected.long}</p>
+              <div className="mt-3 flex gap-2">
+                <button onClick={() => setSelected(null)} className="px-2 py-1 border rounded">Close</button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </aside>
+
+      <main className="md:flex-1 h-[80vh] md:h-screen bg-gradient-to-b from-indigo-50 to-white">
+        <Canvas camera={{ position: [0, 2, 7], fov: 50 }}>
+          <ambientLight intensity={0.6} />
+          <directionalLight position={[5, 10, 5]} intensity={0.8} />
+          <Suspense fallback={null}>
+            <Scene events={events} onSelect={setSelected} selected={selected} narrationOn={narrationOn} />
+          </Suspense>
+          <OrbitControls enablePan enableZoom />
+        </Canvas>
+      </main>
+    </div>
+  )
+}
+
+function Scene({ events, onSelect, selected, narrationOn }) {
+  return (
+    <group>
+      <Ground />
+      {events.map((e, i) => (
+        <EventPanel key={e.id} data={e} index={i} isActive={selected?.id === e.id} onSelect={() => onSelect(e)} />
+      ))}
+      <Float floatIntensity={1} rotationIntensity={0.6}>
+        <Billboard follow lockY>
+          <Html center>
+            <div className="bg-white/90 backdrop-blur-sm p-3 rounded-lg shadow-lg max-w-xs text-sm">
+              <strong>Timeline</strong>
+              <div className="mt-2 text-xs text-gray-700">1789 — Estates General → Bastille → Rights</div>
+            </div>
+          </Html>
+        </Billboard>
+      </Float>
+    </group>
+  )
+}
+
+function Ground() {
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <planeGeometry args={[50, 50]} />
+      <meshStandardMaterial color="#f7fafc" />
+    </mesh>
+  )
+}
+
+function EventPanel({ data, index, isActive, onSelect }) {
+  const ref = useRef()
+  useFrame((state, delta) => {
+    if (!ref.current) return
+    ref.current.rotation.y += delta * 0.1
+    ref.current.position.y = 0.2 + Math.sin(state.clock.elapsedTime + index) * 0.03
+  })
+
+  return (
+    <group position={data.pos}>
+      <Float floatIntensity={0.6} rotationIntensity={0.4}>
+        <mesh ref={ref} onPointerDown={onSelect} castShadow>
+          <boxGeometry args={[1.6, 1, 0.2]} />
+          <meshStandardMaterial color={isActive ? '#fde68a' : '#ffffff'} roughness={0.6} metalness={0.1} />
+        </mesh>
+        <Html distanceFactor={6} position={[0, 0.75, 0]} center>
+          <div role="button" tabIndex={0} onClick={onSelect} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') onSelect() }} className={`w-40 p-2 rounded shadow-md cursor-pointer ${isActive ? 'border-2 border-yellow-400' : 'border'}`}>
+            <div className="text-sm font-semibold">{data.title}</div>
+            <div className="text-xs text-gray-600 mt-1">{data.short}</div>
+          </div>
+        </Html>
+        <mesh position={[0, 0.6, 0]}>
+          <sphereGeometry args={[0.06, 12, 12]} />
+          <meshStandardMaterial emissive={isActive ? '#ef4444' : '#a3a3a3'} emissiveIntensity={isActive ? 1.2 : 0.4} />
+        </mesh>
+      </Float>
+    </group>
+  )
+}
+
+function NarrationController({ enabled, events, onHighlight }) {
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    const timeouts = []
+    events.forEach((ev, i) => {
+      const t = setTimeout(() => {
+        if (cancelled) return
+        onHighlight(ev)
+      }, i * 3500)
+      timeouts.push(t)
+    })
+    const end = setTimeout(() => { if (!cancelled) onHighlight(null) }, events.length * 3500)
+    timeouts.push(end)
+    return () => { cancelled = true; timeouts.forEach(t => clearTimeout(t)) }
+  }, [enabled, events, onHighlight])
+  return null
+}
